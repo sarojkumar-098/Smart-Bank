@@ -1,0 +1,78 @@
+# Full stack Docker Compose - runs both backend and frontend
+version: '3.8'
+
+services:
+  # Backend API
+  api:
+    build: .
+    container_name: smartbank-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/smartbank
+      - DATABASE_URL_SYNC=postgresql://postgres:postgres@db:5432/smartbank
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-your-super-secret-key-change-in-production-min-32-chars}
+      - DEBUG=True
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost:80","http://localhost"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - smartbank-network
+
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: smartbank-db
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=smartbank
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - smartbank-network
+
+  # Redis
+  redis:
+    image: redis:7-alpine
+    container_name: smartbank-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    networks:
+      - smartbank-network
+
+  # Frontend
+  frontend:
+    build: ../smartbank-frontend
+    container_name: smartbank-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - smartbank-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  smartbank-network:
+    driver: bridge
